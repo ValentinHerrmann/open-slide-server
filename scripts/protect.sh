@@ -17,7 +17,7 @@ ask() { printf '%s' "$2${3:+ [$3]}: "; read -r _a || true; eval "$1=\${_a:-\$3}"
 . ./.env
 PORT=${PORT:-8080}
 HOST=$(echo "$PUBLIC_URL" | sed -E 's#^https?://##; s#[:/].*$##')
-CADDY=caddy:2.11.4
+CADDY=caddy:2.11.9
 
 cat <<EOF
 Protection setups for $PUBLIC_URL (open-slide-server listens on 127.0.0.1:$PORT):
@@ -108,10 +108,10 @@ EOF
 	cat >protect/Dockerfile <<'EOF'
 # Caddy with two plugins: caddy-jwt (verifies the Cloudflare Access login token) and
 # caddy-dns/cloudflare (certificates via DNS, works behind Cloudflare's proxy).
-FROM caddy:2.11.4-builder AS build
+FROM caddy:2.11.9-builder AS build
 ENV GOMAXPROCS=2
-RUN xcaddy build v2.11.4 --with github.com/ggicci/caddy-jwt@v1.4.0 --with github.com/caddy-dns/cloudflare@v0.2.4 --output /caddy
-FROM caddy:2.11.4
+RUN xcaddy build v2.11.9 --with github.com/ggicci/caddy-jwt@v1.4.0 --with github.com/caddy-dns/cloudflare@v0.2.4 --output /caddy
+FROM caddy:2.11.9
 COPY --from=build /caddy /usr/bin/caddy
 EOF
 	cat >protect/Caddyfile <<EOF
@@ -159,7 +159,7 @@ $HOST {
 }
 EOF
 	caddy_compose "    build: .
-    image: local/caddy-cloudflare-jwt:2.11.4
+    image: local/caddy-cloudflare-jwt:2.11.9
     env_file: ./cloudflare.env" >protect/compose.yaml
 	sed -i 's#      - ./Caddyfile:/etc/caddy/Caddyfile:ro#      - ./Caddyfile:/etc/caddy/Caddyfile:ro\n      - ./cloudflare-origin-pull-ca.pem:/etc/caddy/cloudflare-origin-pull-ca.pem:ro#' protect/compose.yaml
 	printf 'CF_API_TOKEN=paste-a-token-with-Zone.DNS.Edit-here\n' >protect/cloudflare.env
