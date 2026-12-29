@@ -56,7 +56,7 @@ If you already run Caddy, add the plugins to your build and copy the site block 
 `scripts/protect.sh` (option 3) generates a random 24-character password and the config. To do it by hand:
 
 ```sh
-docker run --rm -it caddy:2.11.4 caddy hash-password    # enter a long random password
+docker run --rm -it caddy:2.11.9 caddy hash-password    # enter a long random password
 ```
 
 ```
