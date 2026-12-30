@@ -17,7 +17,12 @@ ask() { printf '%s' "$2${3:+ [$3]}: "; read -r _a || true; eval "$1=\${_a:-\$3}"
 . ./.env
 PORT=${PORT:-8080}
 HOST=$(echo "$PUBLIC_URL" | sed -E 's#^https?://##; s#[:/].*$##')
-CADDY=caddy:2.11.9
+# Our gateway image: same Caddy release as caddy:2.11.9, built with current security fixes (see Dockerfile).
+CADDY=${OPEN_SLIDE_REGISTRY:-ghcr.io/valentinherrmann}/open-slide-server-gateway:${OPEN_SLIDE_VERSION:-latest}
+# That image starts the gateway by default and keeps Caddy's data in /tmp: run plain Caddy, data in ./caddy-data.
+CADDY_SERVICE="    image: $CADDY
+    entrypoint: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+    environment: { XDG_DATA_HOME: /data, XDG_CONFIG_HOME: /config }"
 
 cat <<EOF
 Protection setups for $PUBLIC_URL (open-slide-server listens on 127.0.0.1:$PORT):
@@ -110,7 +115,9 @@ EOF
 # caddy-dns/cloudflare (certificates via DNS, works behind Cloudflare's proxy).
 FROM caddy:2.11.9-builder AS build
 ENV GOMAXPROCS=2
-RUN xcaddy build v2.11.9 --with github.com/ggicci/caddy-jwt@v1.4.0 --with github.com/caddy-dns/cloudflare@v0.2.4 --output /caddy
+RUN xcaddy build v2.11.9 --with github.com/ggicci/caddy-jwt@v1.4.0 --with github.com/caddy-dns/cloudflare@v0.2.4 --output /caddy \
+      --replace golang.org/x/net=golang.org/x/net@v0.65.0 \
+      --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2
 FROM caddy:2.11.9
 COPY --from=build /caddy /usr/bin/caddy
 EOF
@@ -183,11 +190,11 @@ EOF
 3) # ------------------------------------------------------------------ Caddy + basic auth
 	ask user "Login name" "me"
 	pw=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 24)
-	hash=$(docker run --rm "$CADDY" caddy hash-password --plaintext "$pw")
+	hash=$(docker run --rm --entrypoint caddy "$CADDY" hash-password --plaintext "$pw")
 	caddy_site "		basic_auth {
 			$user $hash
 		}" >protect/Caddyfile
-	caddy_compose "    image: $CADDY" >protect/compose.yaml
+	caddy_compose "$CADDY_SERVICE" >protect/compose.yaml
 	say "Generated protect/Caddyfile and protect/compose.yaml."
 	printf '\n  Login: \033[1m%s\033[0m   Password: \033[1m%s\033[0m\n  Save this password in your password manager now; it is not stored anywhere else.\n' "$user" "$pw"
 	unset pw
@@ -220,7 +227,7 @@ EOF
 			uri $uri
 			copy_headers Remote-User Remote-Email
 		}" >protect/Caddyfile
-	caddy_compose "    image: $CADDY" >protect/compose.yaml
+	caddy_compose "$CADDY_SERVICE" >protect/compose.yaml
 	say "Generated protect/Caddyfile and protect/compose.yaml."
 	cat <<EOF
  1. In your auth service, allow ONLY your own user for $HOST (and enable 2FA).

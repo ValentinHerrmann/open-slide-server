@@ -51,10 +51,14 @@
 		@otherhost not host {$PUBLIC_HOST} localhost 127.0.0.1
 		respond @otherhost "unknown host" 421
 
-		# ---- share links: strictly /share/<22 chars>/..., no dot segments, no encoded dots/slashes
+		# Refuse "." and ".." segments (also encoded) everywhere: Caddy's path matchers resolve them first, so
+		# /share/x/../../editor/ would count as /editor/ here, but as a public share link for the login in front.
+		@dotsegments vars_regexp {http.request.uri.path} (^|/)\.\.?(/|$)
+		respond @dotsegments 404
+
+		# ---- share links: strictly /share/<22 chars>/..., no encoded dots/slashes
 		@share {
 			path_regexp share ^/share/([A-Za-z0-9_-]{22})(/.*)?$
-			not path_regexp (^|/)\.\.?(/|$)
 			not expression `{http.request.uri}.matches("(?i)%2e|%2f|%5c")`
 		}
 		handle @share {
