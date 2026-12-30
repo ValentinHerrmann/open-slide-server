@@ -94,7 +94,7 @@ services:
     # network: code in the editor can't reach the gateway (which does no login). The relay
     # only ever forwards to the editor itself.
     <<: *hardened
-    image: alpine/socat@sha256:5aa280c6fc5bee94dbd2bbdf2a58d30f50396eaa110be84b03636945b157ae68
+    image: alpine/socat@sha256:c20bdf9720e300a0bf4995b28f795e45ff76ad1ad154a659e8e5f4e8e91e9ef6
     user: "65534:65534"
     # One process per connection: max-children makes socat wait at the limit instead of failing
     # (a failed fork kills it, and every restart cut the editor off with 502s and reload loops).
