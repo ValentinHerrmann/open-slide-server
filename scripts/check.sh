@@ -51,6 +51,9 @@ r=$(docker compose exec -T editor sh -c 'grep -rlE "sk-ant-(oat|api)[0-9]{2}-[A-
 expect "no Claude credentials in the editor's files" "" "$r"
 r=$(ed 'fetch("http://claude-proxy:8080/v1/files").then(r=>console.log(r.status)).catch(e=>console.log("err"))')
 expect "claude-proxy only forwards Claude API calls" 403 "$r"
+# node:http, because fetch would resolve the ".." itself.
+r=$(ed 'require("http").get({host:"claude-proxy",port:8080,path:"/v1/files/..%2fmessages"},r=>{console.log(r.statusCode);r.resume()}).on("error",()=>console.log("err"))')
+expect "claude-proxy refuses path tricks" 403 "$r"
 
 echo "Containers"
 socks=$(docker compose ps -q | xargs docker inspect --format '{{.Name}} {{range .Mounts}}{{.Source}} {{end}}' | grep -c 'docker.sock')
