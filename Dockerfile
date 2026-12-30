@@ -1,18 +1,28 @@
 # syntax=docker/dockerfile:1
 # Two images:
-#   gateway: stock Caddy + Squid -> services "gateway", "claude-proxy" and "egress-proxy"
+#   gateway: Caddy + Squid -> services "gateway", "claude-proxy" and "egress-proxy"
 #   app:     Node + Claude Code CLI + git + python -> "editor", "admin", "worker", "builder", "deps"
 # All code of this repo is baked in (read-only at runtime); data lives in ./data.
 # Base images are pinned by digest, for the tag in the comment above each FROM (get the current one:
 # docker buildx imagetools inspect <tag>); the package upgrades below add the
 # security fixes released since that base image was built.
 
+# caddy:2.11.9-builder
+# Same Caddy release, compiled with a current Go: the official 2.11.9 binary was built with Go 1.27.3 and
+# older libraries that have known CVEs. Remove this stage (and the COPY below) once a Caddy release is
+# built with Go >= 1.27.5, x/net >= 0.64.0 and klauspost/compress >= 1.20.2 (check: go version -m caddy).
+FROM --platform=$BUILDPLATFORM caddy@sha256:409a9e515de42fb07fda78ac23b0c37f75d6a039858c399cad3de5c1c97eeeeb AS caddy-build
+ARG TARGETOS TARGETARCH
+# No file capability on the binary: we listen on 8080 and run with no-new-privileges + no capabilities,
+# where a binary that carries one can't be executed.
+RUN GOOS=$TARGETOS GOARCH=$TARGETARCH XCADDY_SETCAP=0 xcaddy build v2.11.9 --output /caddy \
+      --replace golang.org/x/net=golang.org/x/net@v0.65.0 \
+      --replace github.com/klauspost/compress=github.com/klauspost/compress@v1.20.2
+
 # caddy:2.11.9
 FROM caddy@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7 AS gateway
-# The official binary carries a file capability (bind :80). We listen on 8080 and run with
-# no-new-privileges + no capabilities, where such a binary can't be executed: copy it to drop it.
-RUN cp /usr/bin/caddy /usr/bin/caddy.new && mv /usr/bin/caddy.new /usr/bin/caddy \
- && apk upgrade --no-cache && apk add --no-cache squid
+COPY --from=caddy-build /caddy /usr/bin/caddy
+RUN apk upgrade --no-cache && apk add --no-cache squid
 COPY gateway/ /etc/open-slide/gateway/
 COPY proxy/ /etc/open-slide/proxy/
 COPY egress/ /etc/open-slide/egress/
