@@ -38,6 +38,9 @@ jobs:
           target: ${{ matrix.target }}
           platforms: linux/amd64,linux/arm64
           push: true
+          # Never from the cache, so every build installs the current OS security updates.
+          # Other stages (the Caddy compilation) stay cached.
+          no-cache-filters: ${{ matrix.target }}
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha,scope=${{ matrix.target }}
