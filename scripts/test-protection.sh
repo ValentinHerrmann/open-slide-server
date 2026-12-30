@@ -6,7 +6,7 @@ set -u
 URL=${1:?usage: sh scripts/test-protection.sh https://your.host}
 URL=${URL%/}
 fail=0
-check() { # check <path> <expect: protected|404>
+check() { # check <path> <expect: protected|404|refused>
 	code=$(curl -s -o /dev/null -m 20 -w '%{http_code}' "$URL$1")
 	case "$2:$code" in
 	protected:000) printf '  \033[32mok\033[0m    %-44s not reachable (fine for Tailscale-only)\n' "$1" ;;
@@ -15,6 +15,8 @@ check() { # check <path> <expect: protected|404>
 		[ "$code" = 200 ] && { printf '  \033[31mOPEN\033[0m  %-44s %s: reachable WITHOUT login!\n' "$1" "$code"; fail=1; } ||
 			printf '  \033[33m?\033[0m     %-44s %s: check in a private browser window that a login appears\n' "$1" "$code" ;;
 	protected:*) printf '  \033[32mok\033[0m    %-44s %s (login required)\n' "$1" "$code" ;;
+	refused:200) printf '  \033[31mOPEN\033[0m  %-44s 200: a share URL reaches the editor WITHOUT login! Update the gateway image.\n' "$1"; fail=1 ;;
+	refused:*) printf '  \033[32mok\033[0m    %-44s %s (share links lead nowhere else)\n' "$1" "$code" ;;
 	404:404) printf '  \033[32mok\033[0m    %-44s 404 (share links reach the server)\n' "$1" ;;
 	404:*) printf '  \033[33m!\033[0m     %-44s %s: share links need /share/ without login (expected 404 here)\n' "$1" "$code" ;;
 	esac
@@ -26,6 +28,7 @@ check /__agent/status protected
 check /api/status protected
 check /slides/ protected
 check /share/AAAAAAAAAAAAAAAAAAAAAA/ 404
+check /share/AAAAAAAAAAAAAAAAAAAAAA/..%2f..%2feditor/__agent/status refused
 if [ "$fail" = 1 ]; then
 	printf '\n\033[31mYour server is OPEN.\033[0m Stop it now (docker compose stop) and fix your login setup.\n'
 	exit 1
